@@ -191,54 +191,6 @@ class Node(
     pulled_from_downstream: bool = False
     pulled_from_upstream: bool = False
 
-    def discover_upstream(
-        self,
-        graph: "Graph[BaseVariablesT, PulledVariablesT, MetadataT, GlobalVariablesT]",
-    ) -> list[int]:
-        """Recursively discover all upstream nodes connected to this node.
-
-        Traverses the graph recursively following edges where this node is downstream,
-        collecting all ancestor node IDs in the dependency chain.
-
-        Args:
-            graph: The graph containing this node.
-
-        Returns:
-            Sorted list of unique node IDs for all upstream nodes.
-        """
-        my_edges = [_ for _ in graph.edges if _.downstream_node_id == self.id]
-        my_upstream_nodes: list[int] = []
-        for edge in my_edges:
-            node = graph.nodes_as_dict[edge.upstream_node_id]
-            output = node.discover_upstream(graph=graph)
-            output.append(edge.upstream_node_id)
-            my_upstream_nodes.extend(output)
-        return sorted(set(my_upstream_nodes))
-
-    def discover_downstream(
-        self,
-        graph: "Graph[BaseVariablesT, PulledVariablesT, MetadataT, GlobalVariablesT]",
-    ) -> list[int]:
-        """Recursively discover all downstream nodes connected to this node.
-
-        Traverses the graph recursively following edges where this node is upstream,
-        collecting all descendant node IDs in the dependency chain.
-
-        Args:
-            graph: The graph containing this node.
-
-        Returns:
-            Sorted list of unique node IDs for all downstream nodes.
-        """
-        my_edges = [_ for _ in graph.edges if _.upstream_node_id == self.id]
-        my_downstream_nodes: list[int] = []
-        for edge in my_edges:
-            node = graph.nodes_as_dict[edge.downstream_node_id]
-            output = node.discover_downstream(graph=graph)
-            output.append(edge.downstream_node_id)
-            my_downstream_nodes.extend(output)
-        return sorted(set(my_downstream_nodes))
-
 
 class Edge(BaseModel):
     """Represents a directed edge connecting two nodes in a graph.
@@ -431,7 +383,7 @@ class Graph(
             ValueError: If cycles are detected in the graph structure.
         """
         try:
-            _ = self.upstream_node_ids
+            _ = self.all_upstream_node_ids
         except RecursionError:
             raise ValueError(
                 "Maximum recursion depth reached when identifying downstream nodes. "
@@ -439,7 +391,7 @@ class Graph(
             )
 
         try:
-            _ = self.downstream_node_ids
+            _ = self.all_downstream_node_ids
         except RecursionError:
             raise ValueError(
                 "Maximum recursion depth reached when identifying upstream nodes. "
@@ -492,12 +444,52 @@ class Graph(
         leaf_node_ids = set(self.node_ids) - non_leaf_node_ids
         return [_ for _ in self.nodes if _.id in leaf_node_ids]
 
-    @cached_property
-    def upstream_node_ids(self) -> dict[int, list[int]]:
-        """Return mapping of each node ID to all its upstream (ancestor) node IDs."""
-        return {_.id: _.discover_upstream(graph=self) for _ in self.nodes}
+    def _discover_upstream(self, node_id: int) -> list[int]:
+        """Recursively discover all upstream nodes connected to this node_id.
+
+        Traverses the graph recursively following edges where this node is downstream,
+        collecting all ancestor node IDs in the dependency chain.
+
+        Args:
+            node_id: the node id for which to discover upstream nodes.
+
+        Returns:
+            Sorted list of unique node IDs for all upstream nodes.
+        """
+        edges = [_ for _ in self.edges if _.downstream_node_id == node_id]
+        upstream_nodes: list[int] = []
+        for edge in edges:
+            output = self._discover_upstream(node_id=edge.upstream_node_id)
+            output.append(edge.upstream_node_id)
+            upstream_nodes.extend(output)
+        return sorted(set(upstream_nodes))
 
     @cached_property
-    def downstream_node_ids(self) -> dict[int, list[int]]:
+    def all_upstream_node_ids(self) -> dict[int, list[int]]:
+        """Return mapping of each node ID to all its upstream (ancestor) node IDs."""
+        return {_.id: self._discover_upstream(node_id=_.id) for _ in self.nodes}
+
+    def _discover_downstream(self, node_id: int) -> list[int]:
+        """Recursively discover all downstream nodes connected to this node_id.
+
+        Traverses the graph recursively following edges where this node is upstream,
+        collecting all descendant node IDs in the dependency chain.
+
+        Args:
+            node_id: the node id for which to discover downstream nodes.
+
+        Returns:
+            Sorted list of unique node IDs for all downstream nodes.
+        """
+        edges = [_ for _ in self.edges if _.upstream_node_id == node_id]
+        downstream_nodes: list[int] = []
+        for edge in edges:
+            output = self._discover_downstream(node_id=edge.downstream_node_id)
+            output.append(edge.downstream_node_id)
+            downstream_nodes.extend(output)
+        return sorted(set(downstream_nodes))
+
+    @cached_property
+    def all_downstream_node_ids(self) -> dict[int, list[int]]:
         """Return mapping of each node ID to all its downstream (descendant) node IDs."""
-        return {_.id: _.discover_downstream(graph=self) for _ in self.nodes}
+        return {_.id: self._discover_downstream(node_id=_.id) for _ in self.nodes}

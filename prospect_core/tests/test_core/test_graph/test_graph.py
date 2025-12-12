@@ -635,14 +635,14 @@ def test_Graph_leaf_root_nodes(
     ],
     indirect=["nodes", "edges"],
 )
-def test_Graph_upstream_downstream_node_ids(
+def test_Graph_all_upstream_downstream_node_ids(
     graph: Graph[BaseVariables, PulledVariables, Metadata, GlobalVariables],
     expected_upstream: dict[int, list[int]],
     expected_downstream: dict[int, list[int]],
 ) -> None:
 
-    assert graph.upstream_node_ids == expected_upstream
-    assert graph.downstream_node_ids == expected_downstream
+    assert graph.all_upstream_node_ids == expected_upstream
+    assert graph.all_downstream_node_ids == expected_downstream
 
 
 @pytest.mark.parametrize(
