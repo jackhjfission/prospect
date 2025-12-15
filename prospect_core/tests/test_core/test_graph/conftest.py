@@ -42,7 +42,10 @@ def node00() -> SpyNode:
             )
         ],
         pull_from_downstream_agg_functions=[
-            FunctionCallDefn(key="collect_upstream_path", config=None)
+            FunctionCallDefn(
+                key="collect_downstream_path",
+                config=GenericConfig(config_var0="node00"),
+            )
         ],
     )
 
@@ -67,7 +70,10 @@ def node01() -> SpyNode:
             )
         ],
         pull_from_downstream_agg_functions=[
-            FunctionCallDefn(key="collect_upstream_path", config=None)
+            FunctionCallDefn(
+                key="collect_downstream_path",
+                config=GenericConfig(config_var0="node01"),
+            )
         ],
     )
 
@@ -92,7 +98,10 @@ def node02() -> SpyNode:
             )
         ],
         pull_from_downstream_agg_functions=[
-            FunctionCallDefn(key="collect_upstream_path", config=None)
+            FunctionCallDefn(
+                key="collect_downstream_path",
+                config=GenericConfig(config_var0="node02"),
+            )
         ],
     )
 
@@ -113,11 +122,14 @@ def node03() -> SpyNode:
         metadata={"node_id": 3},
         pull_from_upstream_agg_functions=[
             FunctionCallDefn(
-                key="collect_upstream_path", config=GenericConfig(config_var0="node02")
+                key="collect_upstream_path", config=GenericConfig(config_var0="node03")
             )
         ],
         pull_from_downstream_agg_functions=[
-            FunctionCallDefn(key="collect_upstream_path", config=None)
+            FunctionCallDefn(
+                key="collect_downstream_path",
+                config=GenericConfig(config_var0="node03"),
+            )
         ],
     )
 
@@ -131,7 +143,10 @@ def edge00_01() -> Edge:
         upstream_node_id=0,
         downstream_node_id=1,
         pull_from_downstream_functions=[
-            FunctionCallDefn(key="collect_upstream_path", config=None)
+            FunctionCallDefn(
+                key="collect_downstream_path",
+                config=GenericConfig(config_var0="edge_node00->node01"),
+            )
         ],
         pull_from_upstream_functions=[
             FunctionCallDefn(
@@ -151,7 +166,10 @@ def edge01_02() -> Edge:
         upstream_node_id=1,
         downstream_node_id=2,
         pull_from_downstream_functions=[
-            FunctionCallDefn(key="collect_upstream_path", config=None)
+            FunctionCallDefn(
+                key="collect_downstream_path",
+                config=GenericConfig(config_var0="edge_node01->node02"),
+            )
         ],
         pull_from_upstream_functions=[
             FunctionCallDefn(
@@ -171,7 +189,10 @@ def edge00_02() -> Edge:
         upstream_node_id=0,
         downstream_node_id=2,
         pull_from_downstream_functions=[
-            FunctionCallDefn(key="collect_upstream_path", config=None)
+            FunctionCallDefn(
+                key="collect_downstream_path",
+                config=GenericConfig(config_var0="edge_node00->node02"),
+            )
         ],
         pull_from_upstream_functions=[
             FunctionCallDefn(
@@ -191,7 +212,10 @@ def edge02_00() -> Edge:
         upstream_node_id=2,
         downstream_node_id=0,
         pull_from_downstream_functions=[
-            FunctionCallDefn(key="collect_upstream_path", config=None)
+            FunctionCallDefn(
+                key="collect_downstream_path",
+                config=GenericConfig(config_var0="edge_node02->node00"),
+            )
         ],
         pull_from_upstream_functions=[
             FunctionCallDefn(
@@ -211,7 +235,10 @@ def edge01_03() -> Edge:
         upstream_node_id=1,
         downstream_node_id=3,
         pull_from_downstream_functions=[
-            FunctionCallDefn(key="collect_upstream_path", config=None)
+            FunctionCallDefn(
+                key="collect_downstream_path",
+                config=GenericConfig(config_var0="edge_node01->node03"),
+            )
         ],
         pull_from_upstream_functions=[
             FunctionCallDefn(
@@ -231,7 +258,10 @@ def edge02_03() -> Edge:
         upstream_node_id=2,
         downstream_node_id=3,
         pull_from_downstream_functions=[
-            FunctionCallDefn(key="collect_upstream_path", config=None)
+            FunctionCallDefn(
+                key="collect_downstream_path",
+                config=GenericConfig(config_var0="edge_node02->node03"),
+            )
         ],
         pull_from_upstream_functions=[
             FunctionCallDefn(

@@ -628,3 +628,125 @@ class Graph(
             )
 
         return self.model_copy(update={"nodes": list(pulled_from_upstream.values())})
+
+    def _pull_from_downstream_recursive(
+        self,
+        node_id: int,
+        pulled: dict[int, Node[BaseVariablesT, PulledVariablesT, MetadataT]],
+    ) -> None:
+        """Recursively pull data from downstream nodes for a given node.
+
+        This method processes a node by first recursively processing all its downstream
+        nodes, then applying pull functions from edges and aggregation functions to
+        update the node's pulled_variables.
+
+        Args:
+            node_id: ID of the node to process.
+            pulled: Dictionary tracking already processed nodes to avoid reprocessing.
+        """
+        if node_id in pulled:
+            return
+
+        node = self.nodes_as_dict[node_id]
+        downstream_edges = [_ for _ in self.edges if _.upstream_node_id == node_id]
+        pulled_variables_collection: list[PulledVariablesT] = []
+        for edge in downstream_edges:
+
+            self._pull_from_downstream_recursive(
+                node_id=edge.downstream_node_id, pulled=pulled
+            )
+            downstream_node = pulled[edge.downstream_node_id]
+
+            pulled_variables_collection.append(
+                self._apply_downstream_pull_functions(edge=edge, node=downstream_node)
+            )
+
+        new_node = self._apply_downstream_agg_functions(
+            node=node, pulled_variables_collection=pulled_variables_collection
+        )
+        pulled[new_node.id] = new_node
+
+    def _apply_downstream_pull_functions(
+        self,
+        edge: Edge,
+        node: Node[BaseVariablesT, PulledVariablesT, MetadataT],
+    ) -> PulledVariablesT:
+        """Apply pull functions from an edge to transform pulled variables from a downstream node.
+
+        Sequentially applies all pull functions defined on the edge to the node's pulled
+        variables, passing along the node's base variables, metadata, and global variables.
+
+        Args:
+            edge: The edge containing the pull functions to apply.
+            node: The downstream node whose pulled variables will be transformed.
+
+        Returns:
+            The transformed pulled variables after applying all pull functions.
+        """
+        pulled_variables = deepcopy(node.pulled_variables)
+        sharing_node_count = len(
+            [_ for _ in self.edges if _.downstream_node_id == node.id]
+        )
+        for func_def in edge.pull_from_downstream_functions:
+            function = self.pull_methods[func_def.key]
+            pulled_variables = function(
+                base_variables=node.base_variables,
+                pulled_variables=pulled_variables,
+                metadata=node.metadata,
+                global_variables=self.global_variables,
+                sharing_node_count=sharing_node_count,
+                config=func_def.config,
+            )
+        return pulled_variables
+
+    def _apply_downstream_agg_functions(
+        self,
+        node: Node[BaseVariablesT, PulledVariablesT, MetadataT],
+        pulled_variables_collection: list[PulledVariablesT],
+    ) -> Node[BaseVariablesT, PulledVariablesT, MetadataT]:
+        """Apply aggregation functions to a node using collected pulled variables from downstream.
+
+        Sequentially applies all aggregation functions defined on the node to combine
+        pulled variables from multiple downstream edges into a single set of pulled variables.
+
+        Args:
+            node: The node to apply aggregation functions to.
+            pulled_variables_collection: List of pulled variables from all downstream edges.
+
+        Returns:
+            A new Node instance with updated pulled_variables after aggregation.
+        """
+        pulled_variables = deepcopy(node.pulled_variables)
+        for func_def in node.pull_from_downstream_agg_functions:
+            function = self.agg_methods[func_def.key]
+            pulled_variables = function(
+                base_variables=node.base_variables,
+                pulled_variables=pulled_variables,
+                metadata=node.metadata,
+                global_variables=self.global_variables,
+                pulled_variables_collection=pulled_variables_collection,
+                config=func_def.config,
+            )
+        return node.model_copy(update={"pulled_variables": pulled_variables})
+
+    def pull_from_downstream(
+        self,
+    ) -> "Graph[BaseVariablesT, PulledVariablesT, MetadataT, GlobalVariablesT]":
+        """Pull data from downstream nodes for all root nodes in the graph.
+
+        Starting from root nodes (nodes with no incoming edges), recursively processes
+        all downstream dependencies, applying pull functions and aggregation functions to
+        propagate data through the graph.
+
+        Returns:
+            A new Graph instance with updated nodes containing pulled variables from downstream.
+        """
+        pulled_from_downstream: dict[
+            int, Node[BaseVariablesT, PulledVariablesT, MetadataT]
+        ] = {}
+        for node in self.root_nodes:
+            self._pull_from_downstream_recursive(
+                node_id=node.id, pulled=pulled_from_downstream
+            )
+
+        return self.model_copy(update={"nodes": list(pulled_from_downstream.values())})
