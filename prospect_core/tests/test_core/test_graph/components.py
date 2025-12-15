@@ -97,5 +97,5 @@ class SpyPullMethods(BaseModel):
         return {"get": self.get}
 
 
-class SpyNode(Node[BaseVariables, PulledVariables, Metadata, GlobalVariables]):
+class SpyNode(Node[BaseVariables, PulledVariables, Metadata]):
     _call_log: list[tuple[str, dict[str, Any]]] = PrivateAttr(default_factory=list)

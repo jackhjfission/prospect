@@ -82,7 +82,7 @@ def test_can_make_graph(
     ],
 )
 def test_Graph_raises_ValueError_if_nodes_id_name_not_unique(
-    nodes: list[Node[BaseVariables, PulledVariables, Metadata, GlobalVariables]],
+    nodes: list[Node[BaseVariables, PulledVariables, Metadata]],
     edges: list[Edge],
     global_variables: GlobalVariables,
     spy_agg_methods: SpyAggMethods,
@@ -143,7 +143,7 @@ def test_Graph_raises_ValueError_if_nodes_id_name_not_unique(
     ],
 )
 def test_Graph_raises_ValueError_if_edge_id_name_not_unique(
-    nodes: list[Node[BaseVariables, PulledVariables, Metadata, GlobalVariables]],
+    nodes: list[Node[BaseVariables, PulledVariables, Metadata]],
     edges: list[Edge],
     global_variables: GlobalVariables,
     spy_agg_methods: SpyAggMethods,
@@ -204,7 +204,7 @@ def test_Graph_raises_ValueError_if_edge_id_name_not_unique(
     ],
 )
 def test_Graph_raises_ValueError_if_edge_duplicated(
-    nodes: list[Node[BaseVariables, PulledVariables, Metadata, GlobalVariables]],
+    nodes: list[Node[BaseVariables, PulledVariables, Metadata]],
     edges: list[Edge],
     global_variables: GlobalVariables,
     spy_agg_methods: SpyAggMethods,
@@ -300,7 +300,7 @@ def test_Graph_raises_ValueError_if_edge_duplicated(
     ],
 )
 def test_Graph_raises_ValueError_if_missing_pull_method_key(
-    nodes: list[Node[BaseVariables, PulledVariables, Metadata, GlobalVariables]],
+    nodes: list[Node[BaseVariables, PulledVariables, Metadata]],
     edges: list[Edge],
     global_variables: GlobalVariables,
     spy_agg_methods: SpyAggMethods,
@@ -382,7 +382,7 @@ def test_Graph_raises_ValueError_if_missing_pull_method_key(
     ],
 )
 def test_Graph_raises_ValueError_if_missing_agg_method_key(
-    nodes: list[Node[BaseVariables, PulledVariables, Metadata, GlobalVariables]],
+    nodes: list[Node[BaseVariables, PulledVariables, Metadata]],
     edges: list[Edge],
     global_variables: GlobalVariables,
     spy_agg_methods: SpyAggMethods,
@@ -464,7 +464,7 @@ def test_Graph_raises_ValueError_if_missing_agg_method_key(
     ],
 )
 def test_Graph_raises_ValueError_if_missing_node(
-    nodes: list[Node[BaseVariables, PulledVariables, Metadata, GlobalVariables]],
+    nodes: list[Node[BaseVariables, PulledVariables, Metadata]],
     edges: list[Edge],
     global_variables: GlobalVariables,
     spy_agg_methods: SpyAggMethods,
@@ -507,12 +507,12 @@ def test_Graph_raises_ValueError_if_missing_node(
     indirect=["nodes", "edges"],
 )
 def test_Graph_warns_if_orphan_node(
-    nodes: list[Node[BaseVariables, PulledVariables, Metadata, GlobalVariables]],
+    nodes: list[Node[BaseVariables, PulledVariables, Metadata]],
     edges: list[Edge],
     global_variables: GlobalVariables,
     spy_agg_methods: SpyAggMethods,
     spy_pull_methods: SpyPullMethods,
-    node01: Node[BaseVariables, PulledVariables, Metadata, GlobalVariables],
+    node01: Node[BaseVariables, PulledVariables, Metadata],
 ) -> None:
     """Test that Graph warns about orphaned nodes (nodes with no edges)."""
 
@@ -702,7 +702,7 @@ def test_Graph_all_upstream_downstream_node_ids(
     indirect=["nodes", "edges"],
 )
 def test_Graph_raises_ValueError_if_cyclic(
-    nodes: list[Node[BaseVariables, PulledVariables, Metadata, GlobalVariables]],
+    nodes: list[Node[BaseVariables, PulledVariables, Metadata]],
     edges: list[Edge],
     global_variables: GlobalVariables,
     spy_agg_methods: SpyAggMethods,

@@ -164,9 +164,7 @@ class FunctionCallDefn(BaseModel):
     config: Any
 
 
-class Node(
-    BaseModel, Generic[BaseVariablesT, PulledVariablesT, MetadataT, GlobalVariablesT]
-):
+class Node(BaseModel, Generic[BaseVariablesT, PulledVariablesT, MetadataT]):
     """Represents a node in a directed acyclic graph.
 
     A node stores base variables, pulled variables from connected nodes,
@@ -251,7 +249,7 @@ class Graph(
     model_config = {"arbitrary_types_allowed": True}
 
     nodes: Annotated[
-        Sequence[Node[BaseVariablesT, PulledVariablesT, MetadataT, GlobalVariablesT]],
+        Sequence[Node[BaseVariablesT, PulledVariablesT, MetadataT]],
         AfterValidator(_validate_id_and_name_unique),
     ]
     edges: Annotated[
@@ -359,9 +357,7 @@ class Graph(
             nodes_with_edges.add(edge.downstream_node_id)
 
         # Find orphaned nodes (nodes with no edges)
-        orphaned_nodes: list[
-            Node[BaseVariablesT, PulledVariablesT, MetadataT, GlobalVariablesT]
-        ] = []
+        orphaned_nodes: list[Node[BaseVariablesT, PulledVariablesT, MetadataT]] = []
         for node in self.nodes:
             if node.id not in nodes_with_edges:
                 orphaned_nodes.append(node)
@@ -418,7 +414,7 @@ class Graph(
     @cached_property
     def nodes_as_dict(
         self,
-    ) -> dict[int, Node[BaseVariablesT, PulledVariablesT, MetadataT, GlobalVariablesT]]:
+    ) -> dict[int, Node[BaseVariablesT, PulledVariablesT, MetadataT]]:
         """Return a dictionary mapping node IDs to Node objects."""
         return {_.id: _ for _ in self.nodes}
 
@@ -430,7 +426,7 @@ class Graph(
     @cached_property
     def root_nodes(
         self,
-    ) -> list[Node[BaseVariablesT, PulledVariablesT, MetadataT, GlobalVariablesT]]:
+    ) -> list[Node[BaseVariablesT, PulledVariablesT, MetadataT]]:
         """Return nodes with no incoming edges (never appear as downstream_node_id)."""
         # find nodes with no edges pointing upstream (eg, they are never present in downstream_node_id)
         # these are the root nodes
@@ -441,7 +437,7 @@ class Graph(
     @cached_property
     def leaf_nodes(
         self,
-    ) -> list[Node[BaseVariablesT, PulledVariablesT, MetadataT, GlobalVariablesT]]:
+    ) -> list[Node[BaseVariablesT, PulledVariablesT, MetadataT]]:
         """Return nodes with no outgoing edges (never appear as upstream_node_id)."""
         # find nodes with no edges pointing downstream (eg, they are never present in upstream_node_id)
         # these are the leaf nodes
