@@ -1,5 +1,4 @@
 import warnings
-from enum import StrEnum
 from functools import cached_property
 from typing import (
     Annotated,
@@ -17,23 +16,16 @@ from pydantic import AfterValidator, BaseModel, Field, model_validator
 
 # TypeVar for dict-like types, particularly TypedDict subclasses
 # Using Mapping as the bound since TypedDict is compatible with Mapping
-BaseVariablesT = TypeVar("BaseVariablesT", bound=Mapping[str, Any])
+BaseVariablesT = TypeVar("BaseVariablesT", bound=Mapping[str, Any], contravariant=True)
 PulledVariablesT = TypeVar("PulledVariablesT", bound=Mapping[str, Any])
-MetadataT = TypeVar("MetadataT", bound=Mapping[str, Any])
-GlobalVariablesT = TypeVar("GlobalVariablesT", bound=Mapping[str, Any])
-
-
-class Direction(StrEnum):
-    """Enum representing the direction of data flow in a graph edge."""
-
-    from_upstream = "FROM_UPSTREAM"
-    from_downstream = "FROM_DOWNSTREAM"
+MetadataT = TypeVar("MetadataT", bound=Mapping[str, Any], contravariant=True)
+GlobalVariablesT = TypeVar(
+    "GlobalVariablesT", bound=Mapping[str, Any], contravariant=True
+)
 
 
 @runtime_checkable
-class PullMethod(
-    Protocol, Generic[BaseVariablesT, PulledVariablesT, MetadataT, GlobalVariablesT]
-):
+class PullMethod(Protocol, Generic[PulledVariablesT, MetadataT, GlobalVariablesT]):
     """Protocol for methods that pull variables from connected nodes via edges.
 
     A pull method retrieves data from a neighboring node (either upstream or downstream)
@@ -42,9 +34,11 @@ class PullMethod(
 
     def __call__(
         self,
-        direction: Direction,
-        edge: "Edge",
-        graph: "Graph[BaseVariablesT, PulledVariablesT, MetadataT, GlobalVariablesT]",
+        pulled_variables: PulledVariablesT,
+        metadata: MetadataT,
+        global_variables: GlobalVariablesT,
+        sharing_node_count: int,
+        config: Any,
     ) -> PulledVariablesT: ...
 
 
@@ -55,14 +49,18 @@ class AggregationMethod(
     """Protocol for methods that aggregate pulled variables into a node.
 
     An aggregation method takes a list of pulled variables from multiple edges
-    and combines them to update the node's state.
+    and combines them to create a new set of pulled variables.
     """
 
     def __call__(
         self,
-        node: "Node[BaseVariablesT, PulledVariablesT, MetadataT, GlobalVariablesT]",
-        pulled_variables: list[PulledVariablesT],
-    ) -> "Node[BaseVariablesT, PulledVariablesT, MetadataT, GlobalVariablesT]": ...
+        base_variables: BaseVariablesT,
+        pulled_variables: PulledVariablesT,
+        metadata: MetadataT,
+        global_variables: GlobalVariablesT,
+        pulled_variables_collection: list[PulledVariablesT],
+        config: Any,
+    ) -> PulledVariablesT: ...
 
 
 class HasIdAndName(Protocol):
@@ -161,6 +159,11 @@ def _validate_no_duped_edges(edges: list["Edge"]) -> list["Edge"]:
     return edges
 
 
+class FunctionCallDefn(BaseModel):
+    key: str
+    config: Any
+
+
 class Node(
     BaseModel, Generic[BaseVariablesT, PulledVariablesT, MetadataT, GlobalVariablesT]
 ):
@@ -181,15 +184,15 @@ class Node(
         pulled_from_upstream: Flag indicating if data has been pulled from upstream nodes.
     """
 
+    model_config = {"frozen": True}
+
     id: int
     name: str
     base_variables: BaseVariablesT
     pulled_variables: PulledVariablesT
     metadata: MetadataT
-    pull_from_downstream_agg_key: str
-    pull_from_upstream_agg_key: str
-    pulled_from_downstream: bool = False
-    pulled_from_upstream: bool = False
+    pull_from_downstream_agg_functions: list[FunctionCallDefn]
+    pull_from_upstream_agg_functions: list[FunctionCallDefn]
 
 
 class Edge(BaseModel):
@@ -207,12 +210,14 @@ class Edge(BaseModel):
         upstream_method_key: Key for the pull method to use when pulling from upstream.
     """
 
+    model_config = {"frozen": True}
+
     id: int
     name: str
     downstream_node_id: int
     upstream_node_id: int
-    downstream_method_key: str
-    upstream_method_key: str
+    pull_from_downstream_functions: list[FunctionCallDefn]
+    pull_from_upstream_functions: list[FunctionCallDefn]
 
     @model_validator(mode="after")
     def _no_dup_node_ids(self) -> Self:
@@ -256,7 +261,7 @@ class Graph(
     ]
     global_variables: GlobalVariablesT
     pull_methods: dict[
-        str, PullMethod[BaseVariablesT, PulledVariablesT, MetadataT, GlobalVariablesT]
+        str, PullMethod[PulledVariablesT, MetadataT, GlobalVariablesT]
     ] = Field(exclude=True)
     agg_methods: dict[
         str,
@@ -269,22 +274,24 @@ class Graph(
     def _validate_pull_method_keys(self) -> Self:
         """Validate that all edge pull method keys exist in pull_methods dict."""
         keys = self.pull_methods.keys()
-        edges_with_missing_upstream_keys: list[Edge] = []
+        missing_upstream_keys: list[tuple[int, str, str]] = []
         for edge in self.edges:
-            if edge.upstream_method_key not in keys:
-                edges_with_missing_upstream_keys.append(edge)
+            for func_defn in edge.pull_from_upstream_functions:
+                if func_defn.key not in keys:
+                    missing_upstream_keys.append((edge.id, edge.name, func_defn.key))
 
-        edges_with_missing_downstream_keys: list[Edge] = []
+        missing_downstream_keys: list[tuple[int, str, str]] = []
         for edge in self.edges:
-            if edge.downstream_method_key not in keys:
-                edges_with_missing_downstream_keys.append(edge)
+            for func_defn in edge.pull_from_downstream_functions:
+                if func_defn.key not in keys:
+                    missing_downstream_keys.append((edge.id, edge.name, func_defn.key))
 
-        if edges_with_missing_upstream_keys or edges_with_missing_downstream_keys:
+        if missing_upstream_keys or missing_downstream_keys:
             raise ValueError(
                 "The following edges have missing upstream keys: "
-                f"{[(edge.id, edge.name, edge.upstream_method_key) for edge in edges_with_missing_upstream_keys]}.\n"
+                f"{missing_upstream_keys}.\n"
                 "The following edges have missing downstream keys: "
-                f"{[(edge.id, edge.name, edge.downstream_method_key) for edge in edges_with_missing_downstream_keys]}.\n"
+                f"{missing_downstream_keys}.\n"
             )
 
         return self
@@ -293,26 +300,24 @@ class Graph(
     def _validate_agg_method_keys(self) -> Self:
         """Validate that all node aggregation method keys exist in agg_methods dict."""
         keys = self.agg_methods.keys()
-        nodes_with_missing_downstream_keys: list[
-            Node[BaseVariablesT, PulledVariablesT, MetadataT, GlobalVariablesT]
-        ] = []
+        missing_downstream_keys: list[tuple[int, str, str]] = []
         for node in self.nodes:
-            if node.pull_from_downstream_agg_key not in keys:
-                nodes_with_missing_downstream_keys.append(node)
+            for func_defn in node.pull_from_downstream_agg_functions:
+                if func_defn.key not in keys:
+                    missing_downstream_keys.append((node.id, node.name, func_defn.key))
 
-        nodes_with_missing_upstream_keys: list[
-            Node[BaseVariablesT, PulledVariablesT, MetadataT, GlobalVariablesT]
-        ] = []
+        missing_upstream_keys: list[tuple[int, str, str]] = []
         for node in self.nodes:
-            if node.pull_from_upstream_agg_key not in keys:
-                nodes_with_missing_upstream_keys.append(node)
+            for func_defn in node.pull_from_upstream_agg_functions:
+                if func_defn.key not in keys:
+                    missing_upstream_keys.append((node.id, node.name, func_defn.key))
 
-        if nodes_with_missing_downstream_keys or nodes_with_missing_upstream_keys:
+        if missing_downstream_keys or missing_upstream_keys:
             raise ValueError(
                 "The following nodes have missing downstream aggregation keys: "
-                f"{[(node.id, node.name, node.pull_from_downstream_agg_key) for node in nodes_with_missing_downstream_keys]}.\n"
+                f"{missing_downstream_keys}.\n"
                 "The following nodes have missing upstream aggregation keys: "
-                f"{[(node.id, node.name, node.pull_from_upstream_agg_key) for node in nodes_with_missing_upstream_keys]}.\n"
+                f"{missing_upstream_keys}.\n"
             )
 
         return self

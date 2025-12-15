@@ -1,6 +1,6 @@
 import pytest
 
-from prospect_core.core.graph import Edge
+from prospect_core.core.graph import Edge, FunctionCallDefn
 
 from ...utils import CanSpecGlobals, CanSpecListOfStr
 from .components import GlobalVariables, SpyAggMethods, SpyNode, SpyPullMethods
@@ -30,8 +30,12 @@ def node00() -> SpyNode:
             "pulled_var1": None,
         },
         metadata={"metadata_var0": "node00"},
-        pull_from_downstream_agg_key="pass_through",
-        pull_from_upstream_agg_key="pass_through",
+        pull_from_downstream_agg_functions=[
+            FunctionCallDefn(key="pass_through", config=None)
+        ],
+        pull_from_upstream_agg_functions=[
+            FunctionCallDefn(key="pass_through", config=None)
+        ],
     )
 
 
@@ -49,8 +53,12 @@ def node01() -> SpyNode:
             "pulled_var1": None,
         },
         metadata={"metadata_var0": "node01"},
-        pull_from_downstream_agg_key="pass_through",
-        pull_from_upstream_agg_key="pass_through",
+        pull_from_downstream_agg_functions=[
+            FunctionCallDefn(key="pass_through", config=None)
+        ],
+        pull_from_upstream_agg_functions=[
+            FunctionCallDefn(key="pass_through", config=None)
+        ],
     )
 
 
@@ -68,8 +76,12 @@ def node02() -> SpyNode:
             "pulled_var1": None,
         },
         metadata={"metadata_var0": "node02"},
-        pull_from_downstream_agg_key="pass_through",
-        pull_from_upstream_agg_key="pass_through",
+        pull_from_downstream_agg_functions=[
+            FunctionCallDefn(key="pass_through", config=None)
+        ],
+        pull_from_upstream_agg_functions=[
+            FunctionCallDefn(key="pass_through", config=None)
+        ],
     )
 
 
@@ -81,8 +93,8 @@ def edge00_01() -> Edge:
         name="edge_node00->node01",
         upstream_node_id=0,
         downstream_node_id=1,
-        downstream_method_key="get",
-        upstream_method_key="get",
+        pull_from_downstream_functions=[FunctionCallDefn(key="get", config=None)],
+        pull_from_upstream_functions=[FunctionCallDefn(key="get", config=None)],
     )
 
 
@@ -94,8 +106,8 @@ def edge01_02() -> Edge:
         name="edge_node01->node02",
         upstream_node_id=1,
         downstream_node_id=2,
-        downstream_method_key="get",
-        upstream_method_key="get",
+        pull_from_downstream_functions=[FunctionCallDefn(key="get", config=None)],
+        pull_from_upstream_functions=[FunctionCallDefn(key="get", config=None)],
     )
 
 
@@ -107,8 +119,8 @@ def edge00_02() -> Edge:
         name="edge_node00->node02",
         upstream_node_id=0,
         downstream_node_id=2,
-        downstream_method_key="get",
-        upstream_method_key="get",
+        pull_from_downstream_functions=[FunctionCallDefn(key="get", config=None)],
+        pull_from_upstream_functions=[FunctionCallDefn(key="get", config=None)],
     )
 
 
@@ -120,8 +132,8 @@ def edge02_00() -> Edge:
         name="edge_node02->node00",
         upstream_node_id=2,
         downstream_node_id=0,
-        downstream_method_key="get",
-        upstream_method_key="get",
+        pull_from_downstream_functions=[FunctionCallDefn(key="get", config=None)],
+        pull_from_upstream_functions=[FunctionCallDefn(key="get", config=None)],
     )
 
 

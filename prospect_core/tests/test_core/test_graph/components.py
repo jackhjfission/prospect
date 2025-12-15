@@ -4,9 +4,6 @@ from pydantic import BaseModel, PrivateAttr
 
 from prospect_core.core.graph import (
     AggregationMethod,
-    Direction,
-    Edge,
-    Graph,
     Node,
     PullMethod,
 )
@@ -36,14 +33,28 @@ class SpyAggMethods(BaseModel):
 
     def pass_through(
         self,
-        node: Node[BaseVariables, PulledVariables, Metadata, GlobalVariables],
-        pulled_variables: list[PulledVariables],
-    ) -> Node[BaseVariables, PulledVariables, Metadata, GlobalVariables]:
+        base_variables: BaseVariables,
+        pulled_variables: PulledVariables,
+        metadata: Metadata,
+        global_variables: GlobalVariables,
+        pulled_variables_collection: list[PulledVariables],
+        config: Any,
+    ) -> PulledVariables:
 
         self._call_logs.append(
-            ("sum_var0", {"node": node, "pulled_variables": pulled_variables})
+            (
+                "sum_var0",
+                {
+                    "base_variables": base_variables,
+                    "pulled_variables": pulled_variables,
+                    "metadata": metadata,
+                    "global_variables": global_variables,
+                    "pulled_variables_collection": pulled_variables_collection,
+                    "config": config,
+                },
+            )
         )
-        return node
+        return pulled_variables
 
     def as_dict(
         self,
@@ -60,24 +71,29 @@ class SpyPullMethods(BaseModel):
 
     def get(
         self,
-        direction: Direction,
-        edge: Edge,
-        graph: Graph[BaseVariables, PulledVariables, Metadata, GlobalVariables],
+        pulled_variables: PulledVariables,
+        metadata: Metadata,
+        global_variables: GlobalVariables,
+        sharing_node_count: int,
+        config: Any,
     ) -> PulledVariables:
-
-        if direction == Direction.from_upstream:
-            node_id = edge.upstream_node_id
-        else:
-            node_id = edge.downstream_node_id
-
-        pulled_variables = graph.nodes_as_dict[node_id].pulled_variables
+        self._call_logs.append(
+            (
+                "get",
+                {
+                    "pulled_variables": pulled_variables,
+                    "metadata": metadata,
+                    "global_variables": global_variables,
+                    "sharing_node_count": sharing_node_count,
+                    "config": config,
+                },
+            )
+        )
         return pulled_variables
 
     def as_dict(
         self,
-    ) -> dict[
-        str, PullMethod[BaseVariables, PulledVariables, Metadata, GlobalVariables]
-    ]:
+    ) -> dict[str, PullMethod[PulledVariables, Metadata, GlobalVariables]]:
         return {"get": self.get}
 
 

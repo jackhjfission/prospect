@@ -1,8 +1,6 @@
-from copy import deepcopy
-
 import pytest
 
-from prospect_core.core.graph import Edge, Graph, Node
+from prospect_core.core.graph import Edge, FunctionCallDefn, Graph, Node
 
 from ...utils import escape_braces
 from .components import (
@@ -28,8 +26,8 @@ def test_Edge_raises_ValueError_if_dup_node_ids() -> None:
             name="foo",
             downstream_node_id=0,
             upstream_node_id=0,
-            downstream_method_key="foo",
-            upstream_method_key="foo",
+            pull_from_downstream_functions=[],
+            pull_from_upstream_functions=[],
         )
 
 
@@ -95,11 +93,12 @@ def test_Graph_raises_ValueError_if_nodes_id_name_not_unique(
     """Test unique node id and name checking behaviour for nodes."""
 
     # add a node with a duplicated id, name or both
-    duped_node = deepcopy(nodes[0])
     if name_or_id == "name":
-        duped_node.id = 1000
+        duped_node = nodes[0].model_copy(update={"id": 1000})
     elif name_or_id == "id":
-        duped_node.name = "node1000"
+        duped_node = nodes[0].model_copy(update={"name": "node1000"})
+    else:
+        duped_node = nodes[0].model_copy()
     nodes.append(duped_node)
 
     with pytest.raises(ValueError, match=escape_braces(expected_match)):
@@ -155,11 +154,12 @@ def test_Graph_raises_ValueError_if_edge_id_name_not_unique(
     """Test unique node id and name checking behaviour for edges."""
 
     # add a edge with a duplicated id, name or both
-    duped_edge = deepcopy(edges[0])
     if name_or_id == "name":
-        duped_edge.id = 1000
+        duped_edge = edges[0].model_copy(update={"id": 1000})
     elif name_or_id == "id":
-        duped_edge.name = "edge_node00->node02"
+        duped_edge = edges[0].model_copy(update={"name": "edge_node00->node02"})
+    else:
+        duped_edge = edges[0].model_copy()
     edges.append(duped_edge)
 
     with pytest.raises(ValueError, match=escape_braces(expected_match)):
@@ -222,8 +222,8 @@ def test_Graph_raises_ValueError_if_edge_duplicated(
             name="edge_node00->node01_dup",
             upstream_node_id=0,
             downstream_node_id=1,
-            downstream_method_key="get",
-            upstream_method_key="get",
+            pull_from_downstream_functions=[],
+            pull_from_upstream_functions=[],
         )
         edges.append(duped_edge)
     elif direction == "opposite_direction":
@@ -233,8 +233,8 @@ def test_Graph_raises_ValueError_if_edge_duplicated(
             name="edge_node01->node00",
             upstream_node_id=1,
             downstream_node_id=0,
-            downstream_method_key="get",
-            upstream_method_key="get",
+            pull_from_downstream_functions=[],
+            pull_from_upstream_functions=[],
         )
         edges.append(opposite_edge)
     elif direction == "both":
@@ -244,16 +244,16 @@ def test_Graph_raises_ValueError_if_edge_duplicated(
             name="edge_node00->node01_dup",
             upstream_node_id=0,
             downstream_node_id=1,
-            downstream_method_key="get",
-            upstream_method_key="get",
+            pull_from_downstream_functions=[],
+            pull_from_upstream_functions=[],
         )
         opposite_edge = Edge(
             id=30,
             name="edge_node01->node00",
             upstream_node_id=1,
             downstream_node_id=0,
-            downstream_method_key="get",
-            upstream_method_key="get",
+            pull_from_downstream_functions=[],
+            pull_from_upstream_functions=[],
         )
         edges.append(duped_edge)
         edges.append(opposite_edge)
@@ -312,12 +312,33 @@ def test_Graph_raises_ValueError_if_missing_pull_method_key(
 
     # Modify edge to reference missing pull method key(s)
     if direction == "upstream":
-        edges[0].upstream_method_key = "missing_upstream_method"
+        duped_edge = edges[0].model_copy(
+            update={
+                "pull_from_upstream_functions": [
+                    FunctionCallDefn(key="missing_upstream_method", config=None)
+                ]
+            }
+        )
     elif direction == "downstream":
-        edges[0].downstream_method_key = "missing_downstream_method"
-    elif direction == "both":
-        edges[0].upstream_method_key = "missing_upstream_method"
-        edges[0].downstream_method_key = "missing_downstream_method"
+        duped_edge = edges[0].model_copy(
+            update={
+                "pull_from_downstream_functions": [
+                    FunctionCallDefn(key="missing_downstream_method", config=None)
+                ]
+            }
+        )
+    else:
+        duped_edge = edges[0].model_copy(
+            update={
+                "pull_from_upstream_functions": [
+                    FunctionCallDefn(key="missing_upstream_method", config=None)
+                ],
+                "pull_from_downstream_functions": [
+                    FunctionCallDefn(key="missing_downstream_method", config=None)
+                ],
+            }
+        )
+    edges[0] = duped_edge
 
     with pytest.raises(ValueError, match=escape_braces(expected_match)):
         _ = Graph(
@@ -373,12 +394,33 @@ def test_Graph_raises_ValueError_if_missing_agg_method_key(
 
     # Modify node to reference missing aggregation method key(s)
     if direction == "downstream":
-        nodes[0].pull_from_downstream_agg_key = "missing_downstream_agg"
+        duped_node = nodes[0].model_copy(
+            update={
+                "pull_from_downstream_agg_functions": [
+                    FunctionCallDefn(key="missing_downstream_agg", config=None)
+                ]
+            }
+        )
     elif direction == "upstream":
-        nodes[0].pull_from_upstream_agg_key = "missing_upstream_agg"
-    elif direction == "both":
-        nodes[0].pull_from_downstream_agg_key = "missing_downstream_agg"
-        nodes[0].pull_from_upstream_agg_key = "missing_upstream_agg"
+        duped_node = nodes[0].model_copy(
+            update={
+                "pull_from_upstream_agg_functions": [
+                    FunctionCallDefn(key="missing_upstream_agg", config=None)
+                ]
+            }
+        )
+    else:
+        duped_node = nodes[0].model_copy(
+            update={
+                "pull_from_downstream_agg_functions": [
+                    FunctionCallDefn(key="missing_downstream_agg", config=None)
+                ],
+                "pull_from_upstream_agg_functions": [
+                    FunctionCallDefn(key="missing_upstream_agg", config=None)
+                ],
+            }
+        )
+    nodes[0] = duped_node
 
     with pytest.raises(ValueError, match=escape_braces(expected_match)):
         _ = Graph(
@@ -434,12 +476,14 @@ def test_Graph_raises_ValueError_if_missing_node(
 
     # Modify edge to reference non-existent node ID(s)
     if direction == "upstream":
-        edges[0].upstream_node_id = 999
+        duped_edge = edges[0].model_copy(update={"upstream_node_id": 999})
     elif direction == "downstream":
-        edges[0].downstream_node_id = 999
-    elif direction == "both":
-        edges[0].upstream_node_id = 998
-        edges[0].downstream_node_id = 999
+        duped_edge = edges[0].model_copy(update={"downstream_node_id": 999})
+    else:
+        duped_edge = edges[0].model_copy(
+            update={"upstream_node_id": 998, "downstream_node_id": 999}
+        )
+    edges[0] = duped_edge
 
     with pytest.raises(ValueError, match=escape_braces(expected_match)):
         _ = Graph(
