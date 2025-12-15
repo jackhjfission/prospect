@@ -14,36 +14,49 @@ class BaseVariables(TypedDict):
     base_var1: int
 
 
-class PulledVariables(TypedDict):
-    pulled_var0: int | None
-    pulled_var1: int | None
-
-
 class Metadata(TypedDict):
-    metadata_var0: str
+    node_id: int
 
 
 class GlobalVariables(TypedDict):
     global_var0: int
 
 
+class PathObj(BaseModel):
+    node_id: int
+    base_var0: int
+    global_var0: int
+    sharing_node_count: int
+    config_var0: str
+
+
+class PulledVariables(TypedDict):
+    path_from_upstream: list[list[PathObj]]
+    path_from_downstream: list[list[PathObj]]
+
+
+class GenericConfig(BaseModel):
+    config_var0: str
+
+
 class SpyAggMethods(BaseModel):
 
     _call_logs: list[tuple[str, dict[str, Any]]] = PrivateAttr(default_factory=list)
 
-    def pass_through(
+    def collect_upstream_path(
         self,
         base_variables: BaseVariables,
         pulled_variables: PulledVariables,
         metadata: Metadata,
         global_variables: GlobalVariables,
         pulled_variables_collection: list[PulledVariables],
-        config: Any,
+        config: GenericConfig,
     ) -> PulledVariables:
+        """Collect all possible paths to this node from its dependencies."""
 
         self._call_logs.append(
             (
-                "sum_var0",
+                "collect_upstream_path",
                 {
                     "base_variables": base_variables,
                     "pulled_variables": pulled_variables,
@@ -54,6 +67,11 @@ class SpyAggMethods(BaseModel):
                 },
             )
         )
+        paths: list[list[PathObj]] = []
+        for pv in pulled_variables_collection:
+            for p in pv["path_from_upstream"]:
+                paths.append(p)
+        pulled_variables["path_from_upstream"] = paths
         return pulled_variables
 
     def as_dict(
@@ -62,25 +80,29 @@ class SpyAggMethods(BaseModel):
         str,
         AggregationMethod[BaseVariables, PulledVariables, Metadata, GlobalVariables],
     ]:
-        return {"pass_through": self.pass_through}
+        return {"collect_upstream_path": self.collect_upstream_path}
 
 
 class SpyPullMethods(BaseModel):
 
     _call_logs: list[tuple[str, dict[str, Any]]] = PrivateAttr(default_factory=list)
 
-    def get(
+    def collect_upstream_path(
         self,
+        base_variables: BaseVariables,
         pulled_variables: PulledVariables,
         metadata: Metadata,
         global_variables: GlobalVariables,
         sharing_node_count: int,
-        config: Any,
+        config: GenericConfig,
     ) -> PulledVariables:
+        """Pull the possible paths to this node from its dependencies."""
+
         self._call_logs.append(
             (
-                "get",
+                "collect_path",
                 {
+                    "base_variables": base_variables,
                     "pulled_variables": pulled_variables,
                     "metadata": metadata,
                     "global_variables": global_variables,
@@ -89,12 +111,39 @@ class SpyPullMethods(BaseModel):
                 },
             )
         )
+
+        if pulled_variables["path_from_upstream"]:
+            for p in pulled_variables["path_from_upstream"]:
+                p.append(
+                    PathObj(
+                        base_var0=base_variables["base_var0"],
+                        node_id=metadata["node_id"],
+                        global_var0=global_variables["global_var0"],
+                        sharing_node_count=sharing_node_count,
+                        config_var0=config.config_var0,
+                    )
+                )
+        else:
+            pulled_variables["path_from_upstream"] = [
+                [
+                    PathObj(
+                        base_var0=base_variables["base_var0"],
+                        node_id=metadata["node_id"],
+                        global_var0=global_variables["global_var0"],
+                        sharing_node_count=sharing_node_count,
+                        config_var0=config.config_var0,
+                    )
+                ]
+            ]
+
         return pulled_variables
 
     def as_dict(
         self,
-    ) -> dict[str, PullMethod[PulledVariables, Metadata, GlobalVariables]]:
-        return {"get": self.get}
+    ) -> dict[
+        str, PullMethod[BaseVariables, PulledVariables, Metadata, GlobalVariables]
+    ]:
+        return {"collect_upstream_path": self.collect_upstream_path}
 
 
 class SpyNode(Node[BaseVariables, PulledVariables, Metadata]):

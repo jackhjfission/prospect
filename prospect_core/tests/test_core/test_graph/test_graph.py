@@ -1,3 +1,5 @@
+from copy import deepcopy
+
 import pytest
 
 from prospect_core.core.graph import Edge, FunctionCallDefn, Graph, Node
@@ -7,6 +9,7 @@ from .components import (
     BaseVariables,
     GlobalVariables,
     Metadata,
+    PathObj,
     PulledVariables,
     SpyAggMethods,
     SpyNode,
@@ -718,3 +721,256 @@ def test_Graph_raises_ValueError_if_cyclic(
             pull_methods=spy_pull_methods.as_dict(),
             agg_methods=spy_agg_methods.as_dict(),
         )
+
+
+@pytest.mark.parametrize(
+    "nodes, edges, expected_paths",
+    [
+        pytest.param(
+            ["node00", "node01", "node02"],
+            ["edge_node00->node01", "edge_node01->node02"],
+            {
+                0: [],
+                1: [
+                    [
+                        PathObj(
+                            node_id=0,
+                            base_var0=10,
+                            global_var0=75,
+                            sharing_node_count=1,
+                            config_var0="edge_node00->node01",
+                        )
+                    ]
+                ],
+                2: [
+                    [
+                        PathObj(
+                            node_id=0,
+                            base_var0=10,
+                            global_var0=75,
+                            sharing_node_count=1,
+                            config_var0="edge_node00->node01",
+                        ),
+                        PathObj(
+                            node_id=1,
+                            base_var0=20,
+                            global_var0=75,
+                            sharing_node_count=1,
+                            config_var0="edge_node01->node02",
+                        ),
+                    ]
+                ],
+            },
+            id="one_root_one_leaf",
+        ),
+        pytest.param(
+            ["node00", "node01", "node02", "node03"],
+            [
+                "edge_node00->node01",
+                "edge_node00->node02",
+                "edge_node01->node03",
+                "edge_node02->node03",
+            ],
+            {
+                0: [],
+                1: [
+                    [
+                        PathObj(
+                            node_id=0,
+                            base_var0=10,
+                            global_var0=75,
+                            sharing_node_count=2,
+                            config_var0="edge_node00->node01",
+                        )
+                    ]
+                ],
+                2: [
+                    [
+                        PathObj(
+                            node_id=0,
+                            base_var0=10,
+                            global_var0=75,
+                            sharing_node_count=2,
+                            config_var0="edge_node00->node02",
+                        )
+                    ]
+                ],
+                3: [
+                    [
+                        PathObj(
+                            node_id=0,
+                            base_var0=10,
+                            global_var0=75,
+                            sharing_node_count=2,
+                            config_var0="edge_node00->node01",
+                        ),
+                        PathObj(
+                            node_id=1,
+                            base_var0=20,
+                            global_var0=75,
+                            sharing_node_count=1,
+                            config_var0="edge_node01->node03",
+                        ),
+                    ],
+                    [
+                        PathObj(
+                            node_id=0,
+                            base_var0=10,
+                            global_var0=75,
+                            sharing_node_count=2,
+                            config_var0="edge_node00->node02",
+                        ),
+                        PathObj(
+                            node_id=2,
+                            base_var0=30,
+                            global_var0=75,
+                            sharing_node_count=1,
+                            config_var0="edge_node02->node03",
+                        ),
+                    ],
+                ],
+            },
+            id="two_paths_to_node03",
+        ),
+        pytest.param(
+            ["node00", "node01", "node02", "node03"],
+            [
+                "edge_node00->node01",
+                "edge_node01->node03",
+                "edge_node02->node03",
+            ],
+            {
+                0: [],
+                1: [
+                    [
+                        PathObj(
+                            node_id=0,
+                            base_var0=10,
+                            global_var0=75,
+                            sharing_node_count=1,
+                            config_var0="edge_node00->node01",
+                        )
+                    ]
+                ],
+                2: [],
+                3: [
+                    [
+                        PathObj(
+                            node_id=0,
+                            base_var0=10,
+                            global_var0=75,
+                            sharing_node_count=1,
+                            config_var0="edge_node00->node01",
+                        ),
+                        PathObj(
+                            node_id=1,
+                            base_var0=20,
+                            global_var0=75,
+                            sharing_node_count=1,
+                            config_var0="edge_node01->node03",
+                        ),
+                    ],
+                    [
+                        PathObj(
+                            node_id=2,
+                            base_var0=30,
+                            global_var0=75,
+                            sharing_node_count=1,
+                            config_var0="edge_node02->node03",
+                        )
+                    ],
+                ],
+            },
+            id="two_root_nodes",
+        ),
+        pytest.param(
+            ["node00", "node01", "node02", "node03"],
+            [
+                "edge_node00->node01",
+                "edge_node00->node02",
+                "edge_node01->node03",
+            ],
+            {
+                0: [],
+                1: [
+                    [
+                        PathObj(
+                            node_id=0,
+                            base_var0=10,
+                            global_var0=75,
+                            sharing_node_count=2,
+                            config_var0="edge_node00->node01",
+                        )
+                    ]
+                ],
+                2: [
+                    [
+                        PathObj(
+                            node_id=0,
+                            base_var0=10,
+                            global_var0=75,
+                            sharing_node_count=2,
+                            config_var0="edge_node00->node02",
+                        )
+                    ]
+                ],
+                3: [
+                    [
+                        PathObj(
+                            node_id=0,
+                            base_var0=10,
+                            global_var0=75,
+                            sharing_node_count=2,
+                            config_var0="edge_node00->node01",
+                        ),
+                        PathObj(
+                            node_id=1,
+                            base_var0=20,
+                            global_var0=75,
+                            sharing_node_count=1,
+                            config_var0="edge_node01->node03",
+                        ),
+                    ]
+                ],
+            },
+            id="two_leaf_nodes",
+        ),
+    ],
+    indirect=["nodes", "edges"],
+)
+def test_Graph_pull_from_upstream(
+    graph: Graph[BaseVariables, PulledVariables, Metadata, GlobalVariables],
+    expected_paths: dict[int, list[list[PathObj]]],
+) -> None:
+    """Test function of `pull_from_upstream`."""
+
+    original_graph = deepcopy(graph)
+    new_graph = graph.pull_from_upstream()
+
+    # assert that paths are as expected
+    paths = {_.id: _.pulled_variables["path_from_upstream"] for _ in new_graph.nodes}
+    assert paths == expected_paths
+
+    # test that graph is immutable
+    for node_id in original_graph.node_ids:
+        assert original_graph.nodes_as_dict[node_id] == graph.nodes_as_dict[node_id]
+
+    for edge_id in original_graph.edge_ids:
+        assert original_graph.edges_as_dict[edge_id] == graph.edges_as_dict[edge_id]
+
+    # assert that a new graph is made
+    assert new_graph is not graph
+
+    # assert that base variables and metadata don't change
+    for node_id in graph.node_ids:
+        assert (
+            graph.nodes_as_dict[node_id].base_variables
+            == new_graph.nodes_as_dict[node_id].base_variables
+        )
+        assert (
+            graph.nodes_as_dict[node_id].metadata
+            == new_graph.nodes_as_dict[node_id].metadata
+        )
+
+    # edges don't change
+    assert new_graph.edges == graph.edges
