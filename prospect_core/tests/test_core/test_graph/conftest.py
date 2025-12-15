@@ -1,9 +1,15 @@
 import pytest
 
-from prospect_core.core.graph import Edge
+from prospect_core.core.graph import Edge, FunctionCallDefn
 
 from ...utils import CanSpecGlobals, CanSpecListOfStr
-from .components import GlobalVariables, SpyAggMethods, SpyNode, SpyPullMethods
+from .components import (
+    GenericConfig,
+    GlobalVariables,
+    SpyAggMethods,
+    SpyNode,
+    SpyPullMethods,
+)
 
 
 @pytest.fixture
@@ -26,12 +32,21 @@ def node00() -> SpyNode:
             "base_var1": 100,
         },
         pulled_variables={
-            "pulled_var0": None,
-            "pulled_var1": None,
+            "path_from_upstream": [],
+            "path_from_downstream": [],
         },
-        metadata={"metadata_var0": "node00"},
-        pull_from_downstream_agg_key="pass_through",
-        pull_from_upstream_agg_key="pass_through",
+        metadata={"node_id": 0},
+        pull_from_upstream_agg_functions=[
+            FunctionCallDefn(
+                key="collect_upstream_path", config=GenericConfig(config_var0="node00")
+            )
+        ],
+        pull_from_downstream_agg_functions=[
+            FunctionCallDefn(
+                key="collect_downstream_path",
+                config=GenericConfig(config_var0="node00"),
+            )
+        ],
     )
 
 
@@ -45,12 +60,21 @@ def node01() -> SpyNode:
             "base_var1": 200,
         },
         pulled_variables={
-            "pulled_var0": None,
-            "pulled_var1": None,
+            "path_from_upstream": [],
+            "path_from_downstream": [],
         },
-        metadata={"metadata_var0": "node01"},
-        pull_from_downstream_agg_key="pass_through",
-        pull_from_upstream_agg_key="pass_through",
+        metadata={"node_id": 1},
+        pull_from_upstream_agg_functions=[
+            FunctionCallDefn(
+                key="collect_upstream_path", config=GenericConfig(config_var0="node01")
+            )
+        ],
+        pull_from_downstream_agg_functions=[
+            FunctionCallDefn(
+                key="collect_downstream_path",
+                config=GenericConfig(config_var0="node01"),
+            )
+        ],
     )
 
 
@@ -64,12 +88,49 @@ def node02() -> SpyNode:
             "base_var1": 300,
         },
         pulled_variables={
-            "pulled_var0": None,
-            "pulled_var1": None,
+            "path_from_upstream": [],
+            "path_from_downstream": [],
         },
-        metadata={"metadata_var0": "node02"},
-        pull_from_downstream_agg_key="pass_through",
-        pull_from_upstream_agg_key="pass_through",
+        metadata={"node_id": 2},
+        pull_from_upstream_agg_functions=[
+            FunctionCallDefn(
+                key="collect_upstream_path", config=GenericConfig(config_var0="node02")
+            )
+        ],
+        pull_from_downstream_agg_functions=[
+            FunctionCallDefn(
+                key="collect_downstream_path",
+                config=GenericConfig(config_var0="node02"),
+            )
+        ],
+    )
+
+
+@pytest.fixture
+def node03() -> SpyNode:
+    return SpyNode(
+        id=3,
+        name="node03",
+        base_variables={
+            "base_var0": 40,
+            "base_var1": 400,
+        },
+        pulled_variables={
+            "path_from_upstream": [],
+            "path_from_downstream": [],
+        },
+        metadata={"node_id": 3},
+        pull_from_upstream_agg_functions=[
+            FunctionCallDefn(
+                key="collect_upstream_path", config=GenericConfig(config_var0="node03")
+            )
+        ],
+        pull_from_downstream_agg_functions=[
+            FunctionCallDefn(
+                key="collect_downstream_path",
+                config=GenericConfig(config_var0="node03"),
+            )
+        ],
     )
 
 
@@ -81,8 +142,18 @@ def edge00_01() -> Edge:
         name="edge_node00->node01",
         upstream_node_id=0,
         downstream_node_id=1,
-        downstream_method_key="get",
-        upstream_method_key="get",
+        pull_from_downstream_functions=[
+            FunctionCallDefn(
+                key="collect_downstream_path",
+                config=GenericConfig(config_var0="edge_node00->node01"),
+            )
+        ],
+        pull_from_upstream_functions=[
+            FunctionCallDefn(
+                key="collect_upstream_path",
+                config=GenericConfig(config_var0="edge_node00->node01"),
+            )
+        ],
     )
 
 
@@ -94,8 +165,18 @@ def edge01_02() -> Edge:
         name="edge_node01->node02",
         upstream_node_id=1,
         downstream_node_id=2,
-        downstream_method_key="get",
-        upstream_method_key="get",
+        pull_from_downstream_functions=[
+            FunctionCallDefn(
+                key="collect_downstream_path",
+                config=GenericConfig(config_var0="edge_node01->node02"),
+            )
+        ],
+        pull_from_upstream_functions=[
+            FunctionCallDefn(
+                key="collect_upstream_path",
+                config=GenericConfig(config_var0="edge_node01->node02"),
+            )
+        ],
     )
 
 
@@ -107,8 +188,87 @@ def edge00_02() -> Edge:
         name="edge_node00->node02",
         upstream_node_id=0,
         downstream_node_id=2,
-        downstream_method_key="get",
-        upstream_method_key="get",
+        pull_from_downstream_functions=[
+            FunctionCallDefn(
+                key="collect_downstream_path",
+                config=GenericConfig(config_var0="edge_node00->node02"),
+            )
+        ],
+        pull_from_upstream_functions=[
+            FunctionCallDefn(
+                key="collect_upstream_path",
+                config=GenericConfig(config_var0="edge_node00->node02"),
+            )
+        ],
+    )
+
+
+@pytest.fixture
+def edge02_00() -> Edge:
+    """Edge node00->node02"""
+    return Edge(
+        id=40,
+        name="edge_node02->node00",
+        upstream_node_id=2,
+        downstream_node_id=0,
+        pull_from_downstream_functions=[
+            FunctionCallDefn(
+                key="collect_downstream_path",
+                config=GenericConfig(config_var0="edge_node02->node00"),
+            )
+        ],
+        pull_from_upstream_functions=[
+            FunctionCallDefn(
+                key="collect_upstream_path",
+                config=GenericConfig(config_var0="edge_node02->node00"),
+            )
+        ],
+    )
+
+
+@pytest.fixture
+def edge01_03() -> Edge:
+    """Edge node01->node03"""
+    return Edge(
+        id=50,
+        name="edge_node01->node03",
+        upstream_node_id=1,
+        downstream_node_id=3,
+        pull_from_downstream_functions=[
+            FunctionCallDefn(
+                key="collect_downstream_path",
+                config=GenericConfig(config_var0="edge_node01->node03"),
+            )
+        ],
+        pull_from_upstream_functions=[
+            FunctionCallDefn(
+                key="collect_upstream_path",
+                config=GenericConfig(config_var0="edge_node01->node03"),
+            )
+        ],
+    )
+
+
+@pytest.fixture
+def edge02_03() -> Edge:
+    """Edge node02->node03"""
+    return Edge(
+        id=60,
+        name="edge_node02->node03",
+        upstream_node_id=2,
+        downstream_node_id=3,
+        pull_from_downstream_functions=[
+            FunctionCallDefn(
+                key="collect_downstream_path",
+                config=GenericConfig(config_var0="edge_node02->node03"),
+            )
+        ],
+        pull_from_upstream_functions=[
+            FunctionCallDefn(
+                key="collect_upstream_path",
+                config=GenericConfig(config_var0="edge_node02->node03"),
+            )
+        ],
     )
 
 
@@ -117,10 +277,11 @@ def nodes(
     node00: SpyNode,
     node01: SpyNode,
     node02: SpyNode,
+    node03: SpyNode,
     request: CanSpecListOfStr,
 ) -> list[SpyNode]:
     """Returns a filtered list of nodes."""
-    return [_ for _ in [node00, node01, node02] if _.name in request.param]
+    return [_ for _ in [node00, node01, node02, node03] if _.name in request.param]
 
 
 @pytest.fixture
@@ -128,10 +289,17 @@ def edges(
     edge00_01: Edge,
     edge00_02: Edge,
     edge01_02: Edge,
+    edge02_00: Edge,
+    edge01_03: Edge,
+    edge02_03: Edge,
     request: CanSpecListOfStr,
 ) -> list[Edge]:
     """Returns a filtered list of edges."""
-    return [_ for _ in [edge00_01, edge00_02, edge01_02] if _.name in request.param]
+    return [
+        _
+        for _ in [edge00_01, edge00_02, edge01_02, edge02_00, edge01_03, edge02_03]
+        if _.name in request.param
+    ]
 
 
 @pytest.fixture
