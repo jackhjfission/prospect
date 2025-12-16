@@ -35,16 +35,15 @@ def test_Edge_raises_ValueError_if_dup_node_ids() -> None:
 
 
 @pytest.mark.parametrize(
-    "nodes, edges, global_variables",
+    "nodes, edges",
     [
         pytest.param(
             ["node00", "node01"],
             ["edge_node00->node01"],
-            GlobalVariables(global_var0=25),
             id="basic_graph",
         )
     ],
-    indirect=["nodes", "edges", "global_variables"],
+    indirect=["nodes", "edges"],
 )
 def test_can_make_graph(
     graph: Graph[BaseVariables, PulledVariables, Metadata, GlobalVariables],
@@ -87,9 +86,6 @@ def test_can_make_graph(
 def test_Graph_raises_ValueError_if_nodes_id_name_not_unique(
     nodes: list[Node[BaseVariables, PulledVariables, Metadata]],
     edges: list[Edge],
-    global_variables: GlobalVariables,
-    spy_agg_methods: SpyAggMethods,
-    spy_pull_methods: SpyPullMethods,
     name_or_id: str,
     expected_match: str,
 ) -> None:
@@ -108,9 +104,6 @@ def test_Graph_raises_ValueError_if_nodes_id_name_not_unique(
         _ = Graph(
             nodes=nodes,
             edges=edges,
-            global_variables=global_variables,
-            pull_methods=spy_pull_methods.as_dict(),
-            agg_methods=spy_agg_methods.as_dict(),
         )
 
 
@@ -148,9 +141,6 @@ def test_Graph_raises_ValueError_if_nodes_id_name_not_unique(
 def test_Graph_raises_ValueError_if_edge_id_name_not_unique(
     nodes: list[Node[BaseVariables, PulledVariables, Metadata]],
     edges: list[Edge],
-    global_variables: GlobalVariables,
-    spy_agg_methods: SpyAggMethods,
-    spy_pull_methods: SpyPullMethods,
     name_or_id: str,
     expected_match: str,
 ) -> None:
@@ -169,9 +159,6 @@ def test_Graph_raises_ValueError_if_edge_id_name_not_unique(
         _ = Graph(
             nodes=nodes,
             edges=edges,
-            global_variables=global_variables,
-            pull_methods=spy_pull_methods.as_dict(),
-            agg_methods=spy_agg_methods.as_dict(),
         )
 
 
@@ -265,9 +252,6 @@ def test_Graph_raises_ValueError_if_edge_duplicated(
         _ = Graph(
             nodes=nodes,
             edges=edges,
-            global_variables=global_variables,
-            pull_methods=spy_pull_methods.as_dict(),
-            agg_methods=spy_agg_methods.as_dict(),
         )
 
 
@@ -287,22 +271,22 @@ def test_Graph_raises_ValueError_if_edge_duplicated(
     [
         pytest.param(
             "upstream",
-            r"1 validation error for Graph\n  Value error, The following edges have missing upstream keys: [(10, 'edge_node00->node01', 'missing_upstream_method')].\nThe following edges have missing downstream keys: [].",
+            r"The following edges have missing upstream keys: [(10, 'edge_node00->node01', 'missing_upstream_method')].\nThe following edges have missing downstream keys: [].",
             id="upstream",
         ),
         pytest.param(
             "downstream",
-            r"1 validation error for Graph\n  Value error, The following edges have missing upstream keys: [].\nThe following edges have missing downstream keys: [(10, 'edge_node00->node01', 'missing_downstream_method')].",
+            r"The following edges have missing upstream keys: [].\nThe following edges have missing downstream keys: [(10, 'edge_node00->node01', 'missing_downstream_method')].",
             id="downstream",
         ),
         pytest.param(
             "both",
-            r"1 validation error for Graph\n  Value error, The following edges have missing upstream keys: [(10, 'edge_node00->node01', 'missing_upstream_method')].\nThe following edges have missing downstream keys: [(10, 'edge_node00->node01', 'missing_downstream_method')].",
+            r"The following edges have missing upstream keys: [(10, 'edge_node00->node01', 'missing_upstream_method')].\nThe following edges have missing downstream keys: [(10, 'edge_node00->node01', 'missing_downstream_method')].",
             id="both",
         ),
     ],
 )
-def test_Graph_raises_ValueError_if_missing_pull_method_key(
+def test_Graph_pull_raises_ValueError_if_missing_pull_method_key(
     nodes: list[Node[BaseVariables, PulledVariables, Metadata]],
     edges: list[Edge],
     global_variables: GlobalVariables,
@@ -343,10 +327,20 @@ def test_Graph_raises_ValueError_if_missing_pull_method_key(
         )
     edges[0] = duped_edge
 
+    graph: Graph[BaseVariables, PulledVariables, Metadata, GlobalVariables] = Graph(
+        nodes=nodes,
+        edges=edges,
+    )
+
     with pytest.raises(ValueError, match=escape_braces(expected_match)):
-        _ = Graph(
-            nodes=nodes,
-            edges=edges,
+        graph.pull_from_downstream(
+            global_variables=global_variables,
+            pull_methods=spy_pull_methods.as_dict(),
+            agg_methods=spy_agg_methods.as_dict(),
+        )
+
+    with pytest.raises(ValueError, match=escape_braces(expected_match)):
+        graph.pull_from_upstream(
             global_variables=global_variables,
             pull_methods=spy_pull_methods.as_dict(),
             agg_methods=spy_agg_methods.as_dict(),
@@ -369,22 +363,22 @@ def test_Graph_raises_ValueError_if_missing_pull_method_key(
     [
         pytest.param(
             "downstream",
-            r"1 validation error for Graph\n  Value error, The following nodes have missing downstream aggregation keys: [(0, 'node00', 'missing_downstream_agg')].\nThe following nodes have missing upstream aggregation keys: [].",
+            r"The following nodes have missing downstream aggregation keys: [(0, 'node00', 'missing_downstream_agg')].\nThe following nodes have missing upstream aggregation keys: [].",
             id="downstream",
         ),
         pytest.param(
             "upstream",
-            r"1 validation error for Graph\n  Value error, The following nodes have missing downstream aggregation keys: [].\nThe following nodes have missing upstream aggregation keys: [(0, 'node00', 'missing_upstream_agg')].",
+            r"The following nodes have missing downstream aggregation keys: [].\nThe following nodes have missing upstream aggregation keys: [(0, 'node00', 'missing_upstream_agg')].",
             id="upstream",
         ),
         pytest.param(
             "both",
-            r"1 validation error for Graph\n  Value error, The following nodes have missing downstream aggregation keys: [(0, 'node00', 'missing_downstream_agg')].\nThe following nodes have missing upstream aggregation keys: [(0, 'node00', 'missing_upstream_agg')].",
+            r"The following nodes have missing downstream aggregation keys: [(0, 'node00', 'missing_downstream_agg')].\nThe following nodes have missing upstream aggregation keys: [(0, 'node00', 'missing_upstream_agg')].",
             id="both",
         ),
     ],
 )
-def test_Graph_raises_ValueError_if_missing_agg_method_key(
+def test_Graph_pull_raises_ValueError_if_missing_agg_method_key(
     nodes: list[Node[BaseVariables, PulledVariables, Metadata]],
     edges: list[Edge],
     global_variables: GlobalVariables,
@@ -425,10 +419,20 @@ def test_Graph_raises_ValueError_if_missing_agg_method_key(
         )
     nodes[0] = duped_node
 
+    graph: Graph[BaseVariables, PulledVariables, Metadata, GlobalVariables] = Graph(
+        nodes=nodes,
+        edges=edges,
+    )
+
     with pytest.raises(ValueError, match=escape_braces(expected_match)):
-        _ = Graph(
-            nodes=nodes,
-            edges=edges,
+        graph.pull_from_downstream(
+            global_variables=global_variables,
+            pull_methods=spy_pull_methods.as_dict(),
+            agg_methods=spy_agg_methods.as_dict(),
+        )
+
+    with pytest.raises(ValueError, match=escape_braces(expected_match)):
+        graph.pull_from_upstream(
             global_variables=global_variables,
             pull_methods=spy_pull_methods.as_dict(),
             agg_methods=spy_agg_methods.as_dict(),
@@ -492,9 +496,6 @@ def test_Graph_raises_ValueError_if_missing_node(
         _ = Graph(
             nodes=nodes,
             edges=edges,
-            global_variables=global_variables,
-            pull_methods=spy_pull_methods.as_dict(),
-            agg_methods=spy_agg_methods.as_dict(),
         )
 
 
@@ -527,9 +528,6 @@ def test_Graph_warns_if_orphan_node(
         _ = Graph(
             nodes=nodes,
             edges=edges,
-            global_variables=global_variables,
-            pull_methods=spy_pull_methods.as_dict(),
-            agg_methods=spy_agg_methods.as_dict(),
         )
 
 
@@ -717,9 +715,6 @@ def test_Graph_raises_ValueError_if_cyclic(
         _ = Graph(
             nodes=nodes,
             edges=edges,
-            global_variables=global_variables,
-            pull_methods=spy_pull_methods.as_dict(),
-            agg_methods=spy_agg_methods.as_dict(),
         )
 
 
@@ -941,11 +936,18 @@ def test_Graph_raises_ValueError_if_cyclic(
 def test_Graph_pull_from_upstream(
     graph: Graph[BaseVariables, PulledVariables, Metadata, GlobalVariables],
     expected_paths: dict[int, list[list[PathObj]]],
+    global_variables: GlobalVariables,
+    spy_pull_methods: SpyPullMethods,
+    spy_agg_methods: SpyAggMethods,
 ) -> None:
     """Test function of `pull_from_upstream`."""
 
     original_graph = deepcopy(graph)
-    new_graph = graph.pull_from_upstream()
+    new_graph = graph.pull_from_upstream(
+        global_variables=global_variables,
+        pull_methods=spy_pull_methods.as_dict(),
+        agg_methods=spy_agg_methods.as_dict(),
+    )
 
     # assert that paths are as expected
     paths = {_.id: _.pulled_variables["path_from_upstream"] for _ in new_graph.nodes}
@@ -1194,11 +1196,18 @@ def test_Graph_pull_from_upstream(
 def test_Graph_pull_from_downstream(
     graph: Graph[BaseVariables, PulledVariables, Metadata, GlobalVariables],
     expected_paths: dict[int, list[list[PathObj]]],
+    global_variables: GlobalVariables,
+    spy_pull_methods: SpyPullMethods,
+    spy_agg_methods: SpyAggMethods,
 ) -> None:
     """Test function of `pull_from_downstream`."""
 
     original_graph = deepcopy(graph)
-    new_graph = graph.pull_from_downstream()
+    new_graph = graph.pull_from_downstream(
+        global_variables=global_variables,
+        pull_methods=spy_pull_methods.as_dict(),
+        agg_methods=spy_agg_methods.as_dict(),
+    )
 
     # assert that paths are as expected
     paths = {_.id: _.pulled_variables["path_from_downstream"] for _ in new_graph.nodes}

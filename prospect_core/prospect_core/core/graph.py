@@ -13,7 +13,7 @@ from typing import (
     runtime_checkable,
 )
 
-from pydantic import AfterValidator, BaseModel, Field, model_validator
+from pydantic import AfterValidator, BaseModel, model_validator
 
 # TypeVar for dict-like types, particularly TypedDict subclasses
 # Using Mapping as the bound since TypedDict is compatible with Mapping
@@ -242,20 +242,18 @@ class Graph(
 ):
     """Represents a directed acyclic graph (DAG) with nodes and edges.
 
-    The Graph class manages a collection of nodes connected by edges, along with
-    methods for pulling and aggregating data between connected nodes. It enforces
+    The Graph class manages a collection of nodes connected by edges. It enforces
     several constraints:
     - Node and edge IDs and names must be unique
     - No duplicate or bidirectional edges (maintains acyclic property)
-    - All referenced pull and aggregation method keys must exist
     - All edge node IDs must reference existing nodes
+
+    The GlobalVariablesT type parameter is maintained for type-checking pull/agg methods
+    but global variables are passed at runtime to pull_from_upstream/pull_from_downstream.
 
     Attributes:
         nodes: Sequence of Node objects in the graph.
         edges: Sequence of Edge objects connecting the nodes.
-        global_variables: Global variables accessible to all nodes and edges.
-        pull_methods: Dictionary mapping method keys to pull method implementations.
-        agg_methods: Dictionary mapping method keys to aggregation method implementations.
     """
 
     model_config = {"arbitrary_types_allowed": True}
@@ -269,31 +267,40 @@ class Graph(
         AfterValidator(_validate_id_and_name_unique),
         AfterValidator(_validate_no_duped_edges),
     ]
-    global_variables: GlobalVariablesT
-    pull_methods: dict[
-        str, PullMethod[BaseVariablesT, PulledVariablesT, MetadataT, GlobalVariablesT]
-    ] = Field(exclude=True)
-    agg_methods: dict[
-        str,
-        AggregationMethod[
-            BaseVariablesT, PulledVariablesT, MetadataT, GlobalVariablesT
-        ],
-    ] = Field(exclude=True)
 
-    @model_validator(mode="after")
-    def _validate_pull_method_keys(self) -> Self:
-        """Validate that all edge pull method keys exist in pull_methods dict."""
-        keys = self.pull_methods.keys()
+    def _validate_function_keys(
+        self,
+        pull_methods: dict[
+            str,
+            PullMethod[BaseVariablesT, PulledVariablesT, MetadataT, GlobalVariablesT],
+        ],
+        agg_methods: dict[
+            str,
+            AggregationMethod[
+                BaseVariablesT, PulledVariablesT, MetadataT, GlobalVariablesT
+            ],
+        ],
+    ) -> None:
+        """Validate that all function keys in nodes and edges exist in provided dictionaries.
+
+        Args:
+            pull_methods: Dictionary of pull methods to validate against.
+            agg_methods: Dictionary of aggregation methods to validate against.
+
+        Raises:
+            ValueError: If any function keys are missing from the provided dictionaries.
+        """
+        pull_keys = pull_methods.keys()
         missing_upstream_keys: list[tuple[int, str, str]] = []
         for edge in self.edges:
             for func_defn in edge.pull_from_upstream_functions:
-                if func_defn.key not in keys:
+                if func_defn.key not in pull_keys:
                     missing_upstream_keys.append((edge.id, edge.name, func_defn.key))
 
         missing_downstream_keys: list[tuple[int, str, str]] = []
         for edge in self.edges:
             for func_defn in edge.pull_from_downstream_functions:
-                if func_defn.key not in keys:
+                if func_defn.key not in pull_keys:
                     missing_downstream_keys.append((edge.id, edge.name, func_defn.key))
 
         if missing_upstream_keys or missing_downstream_keys:
@@ -304,33 +311,30 @@ class Graph(
                 f"{missing_downstream_keys}.\n"
             )
 
-        return self
-
-    @model_validator(mode="after")
-    def _validate_agg_method_keys(self) -> Self:
-        """Validate that all node aggregation method keys exist in agg_methods dict."""
-        keys = self.agg_methods.keys()
-        missing_downstream_keys: list[tuple[int, str, str]] = []
+        agg_keys = agg_methods.keys()
+        missing_downstream_agg_keys: list[tuple[int, str, str]] = []
         for node in self.nodes:
             for func_defn in node.pull_from_downstream_agg_functions:
-                if func_defn.key not in keys:
-                    missing_downstream_keys.append((node.id, node.name, func_defn.key))
+                if func_defn.key not in agg_keys:
+                    missing_downstream_agg_keys.append(
+                        (node.id, node.name, func_defn.key)
+                    )
 
-        missing_upstream_keys: list[tuple[int, str, str]] = []
+        missing_upstream_agg_keys: list[tuple[int, str, str]] = []
         for node in self.nodes:
             for func_defn in node.pull_from_upstream_agg_functions:
-                if func_defn.key not in keys:
-                    missing_upstream_keys.append((node.id, node.name, func_defn.key))
+                if func_defn.key not in agg_keys:
+                    missing_upstream_agg_keys.append(
+                        (node.id, node.name, func_defn.key)
+                    )
 
-        if missing_downstream_keys or missing_upstream_keys:
+        if missing_downstream_agg_keys or missing_upstream_agg_keys:
             raise ValueError(
                 "The following nodes have missing downstream aggregation keys: "
-                f"{missing_downstream_keys}.\n"
+                f"{missing_downstream_agg_keys}.\n"
                 "The following nodes have missing upstream aggregation keys: "
-                f"{missing_upstream_keys}.\n"
+                f"{missing_upstream_agg_keys}.\n"
             )
-
-        return self
 
     @model_validator(mode="after")
     def _validate_edge_node_ids(self) -> Self:
@@ -511,6 +515,17 @@ class Graph(
         self,
         node_id: int,
         pulled: dict[int, Node[BaseVariablesT, PulledVariablesT, MetadataT]],
+        global_variables: GlobalVariablesT,
+        pull_methods: dict[
+            str,
+            PullMethod[BaseVariablesT, PulledVariablesT, MetadataT, GlobalVariablesT],
+        ],
+        agg_methods: dict[
+            str,
+            AggregationMethod[
+                BaseVariablesT, PulledVariablesT, MetadataT, GlobalVariablesT
+            ],
+        ],
     ) -> None:
         """Recursively pull data from upstream nodes for a given node.
 
@@ -521,6 +536,9 @@ class Graph(
         Args:
             node_id: ID of the node to process.
             pulled: Dictionary tracking already processed nodes to avoid reprocessing.
+            global_variables: Global variables accessible to all pull and aggregation functions.
+            pull_methods: Dictionary mapping method keys to pull method implementations.
+            agg_methods: Dictionary mapping method keys to aggregation method implementations.
         """
         if node_id in pulled:
             return
@@ -531,16 +549,28 @@ class Graph(
         for edge in upstream_edges:
 
             self._pull_from_upstream_recursive(
-                node_id=edge.upstream_node_id, pulled=pulled
+                node_id=edge.upstream_node_id,
+                pulled=pulled,
+                global_variables=global_variables,
+                pull_methods=pull_methods,
+                agg_methods=agg_methods,
             )
             upstream_node = pulled[edge.upstream_node_id]
 
             pulled_variables_collection.append(
-                self._apply_upstream_pull_functions(edge=edge, node=upstream_node)
+                self._apply_upstream_pull_functions(
+                    edge=edge,
+                    node=upstream_node,
+                    global_variables=global_variables,
+                    pull_methods=pull_methods,
+                )
             )
 
         new_node = self._apply_upstream_agg_functions(
-            node=node, pulled_variables_collection=pulled_variables_collection
+            node=node,
+            pulled_variables_collection=pulled_variables_collection,
+            global_variables=global_variables,
+            agg_methods=agg_methods,
         )
         pulled[new_node.id] = new_node
 
@@ -548,6 +578,11 @@ class Graph(
         self,
         edge: Edge,
         node: Node[BaseVariablesT, PulledVariablesT, MetadataT],
+        global_variables: GlobalVariablesT,
+        pull_methods: dict[
+            str,
+            PullMethod[BaseVariablesT, PulledVariablesT, MetadataT, GlobalVariablesT],
+        ],
     ) -> PulledVariablesT:
         """Apply pull functions from an edge to transform pulled variables from an upstream node.
 
@@ -557,6 +592,8 @@ class Graph(
         Args:
             edge: The edge containing the pull functions to apply.
             node: The upstream node whose pulled variables will be transformed.
+            global_variables: Global variables accessible to all pull functions.
+            pull_methods: Dictionary mapping method keys to pull method implementations.
 
         Returns:
             The transformed pulled variables after applying all pull functions.
@@ -566,12 +603,12 @@ class Graph(
             [_ for _ in self.edges if _.upstream_node_id == node.id]
         )
         for func_def in edge.pull_from_upstream_functions:
-            function = self.pull_methods[func_def.key]
+            function = pull_methods[func_def.key]
             pulled_variables = function(
                 base_variables=node.base_variables,
                 pulled_variables=pulled_variables,
                 metadata=node.metadata,
-                global_variables=self.global_variables,
+                global_variables=global_variables,
                 sharing_node_count=sharing_node_count,
                 config=func_def.config,
             )
@@ -581,6 +618,13 @@ class Graph(
         self,
         node: Node[BaseVariablesT, PulledVariablesT, MetadataT],
         pulled_variables_collection: list[PulledVariablesT],
+        global_variables: GlobalVariablesT,
+        agg_methods: dict[
+            str,
+            AggregationMethod[
+                BaseVariablesT, PulledVariablesT, MetadataT, GlobalVariablesT
+            ],
+        ],
     ) -> Node[BaseVariablesT, PulledVariablesT, MetadataT]:
         """Apply aggregation functions to a node using collected pulled variables from upstream.
 
@@ -590,18 +634,20 @@ class Graph(
         Args:
             node: The node to apply aggregation functions to.
             pulled_variables_collection: List of pulled variables from all upstream edges.
+            global_variables: Global variables accessible to all aggregation functions.
+            agg_methods: Dictionary mapping method keys to aggregation method implementations.
 
         Returns:
             A new Node instance with updated pulled_variables after aggregation.
         """
         pulled_variables = deepcopy(node.pulled_variables)
         for func_def in node.pull_from_upstream_agg_functions:
-            function = self.agg_methods[func_def.key]
+            function = agg_methods[func_def.key]
             pulled_variables = function(
                 base_variables=node.base_variables,
                 pulled_variables=pulled_variables,
                 metadata=node.metadata,
-                global_variables=self.global_variables,
+                global_variables=global_variables,
                 pulled_variables_collection=pulled_variables_collection,
                 config=func_def.config,
             )
@@ -609,6 +655,17 @@ class Graph(
 
     def pull_from_upstream(
         self,
+        global_variables: GlobalVariablesT,
+        pull_methods: dict[
+            str,
+            PullMethod[BaseVariablesT, PulledVariablesT, MetadataT, GlobalVariablesT],
+        ],
+        agg_methods: dict[
+            str,
+            AggregationMethod[
+                BaseVariablesT, PulledVariablesT, MetadataT, GlobalVariablesT
+            ],
+        ],
     ) -> "Graph[BaseVariablesT, PulledVariablesT, MetadataT, GlobalVariablesT]":
         """Pull data from upstream nodes for all leaf nodes in the graph.
 
@@ -616,15 +673,30 @@ class Graph(
         all upstream dependencies, applying pull functions and aggregation functions to
         propagate data through the graph.
 
+        Args:
+            global_variables: Global variables accessible to all nodes and edges.
+            pull_methods: Dictionary mapping method keys to pull method implementations.
+            agg_methods: Dictionary mapping method keys to aggregation method implementations.
+
         Returns:
             A new Graph instance with updated nodes containing pulled variables from upstream.
+
+        Raises:
+            ValueError: If any function keys referenced in nodes/edges don't exist in the provided dictionaries.
         """
+        # Validate that all function keys exist before processing
+        self._validate_function_keys(pull_methods, agg_methods)
+
         pulled_from_upstream: dict[
             int, Node[BaseVariablesT, PulledVariablesT, MetadataT]
         ] = {}
         for node in self.leaf_nodes:
             self._pull_from_upstream_recursive(
-                node_id=node.id, pulled=pulled_from_upstream
+                node_id=node.id,
+                pulled=pulled_from_upstream,
+                global_variables=global_variables,
+                pull_methods=pull_methods,
+                agg_methods=agg_methods,
             )
 
         return self.model_copy(update={"nodes": list(pulled_from_upstream.values())})
@@ -633,6 +705,17 @@ class Graph(
         self,
         node_id: int,
         pulled: dict[int, Node[BaseVariablesT, PulledVariablesT, MetadataT]],
+        global_variables: GlobalVariablesT,
+        pull_methods: dict[
+            str,
+            PullMethod[BaseVariablesT, PulledVariablesT, MetadataT, GlobalVariablesT],
+        ],
+        agg_methods: dict[
+            str,
+            AggregationMethod[
+                BaseVariablesT, PulledVariablesT, MetadataT, GlobalVariablesT
+            ],
+        ],
     ) -> None:
         """Recursively pull data from downstream nodes for a given node.
 
@@ -643,6 +726,9 @@ class Graph(
         Args:
             node_id: ID of the node to process.
             pulled: Dictionary tracking already processed nodes to avoid reprocessing.
+            global_variables: Global variables accessible to all pull and aggregation functions.
+            pull_methods: Dictionary mapping method keys to pull method implementations.
+            agg_methods: Dictionary mapping method keys to aggregation method implementations.
         """
         if node_id in pulled:
             return
@@ -653,16 +739,28 @@ class Graph(
         for edge in downstream_edges:
 
             self._pull_from_downstream_recursive(
-                node_id=edge.downstream_node_id, pulled=pulled
+                node_id=edge.downstream_node_id,
+                pulled=pulled,
+                global_variables=global_variables,
+                pull_methods=pull_methods,
+                agg_methods=agg_methods,
             )
             downstream_node = pulled[edge.downstream_node_id]
 
             pulled_variables_collection.append(
-                self._apply_downstream_pull_functions(edge=edge, node=downstream_node)
+                self._apply_downstream_pull_functions(
+                    edge=edge,
+                    node=downstream_node,
+                    global_variables=global_variables,
+                    pull_methods=pull_methods,
+                )
             )
 
         new_node = self._apply_downstream_agg_functions(
-            node=node, pulled_variables_collection=pulled_variables_collection
+            node=node,
+            pulled_variables_collection=pulled_variables_collection,
+            global_variables=global_variables,
+            agg_methods=agg_methods,
         )
         pulled[new_node.id] = new_node
 
@@ -670,6 +768,11 @@ class Graph(
         self,
         edge: Edge,
         node: Node[BaseVariablesT, PulledVariablesT, MetadataT],
+        global_variables: GlobalVariablesT,
+        pull_methods: dict[
+            str,
+            PullMethod[BaseVariablesT, PulledVariablesT, MetadataT, GlobalVariablesT],
+        ],
     ) -> PulledVariablesT:
         """Apply pull functions from an edge to transform pulled variables from a downstream node.
 
@@ -679,6 +782,8 @@ class Graph(
         Args:
             edge: The edge containing the pull functions to apply.
             node: The downstream node whose pulled variables will be transformed.
+            global_variables: Global variables accessible to all pull functions.
+            pull_methods: Dictionary mapping method keys to pull method implementations.
 
         Returns:
             The transformed pulled variables after applying all pull functions.
@@ -688,12 +793,12 @@ class Graph(
             [_ for _ in self.edges if _.downstream_node_id == node.id]
         )
         for func_def in edge.pull_from_downstream_functions:
-            function = self.pull_methods[func_def.key]
+            function = pull_methods[func_def.key]
             pulled_variables = function(
                 base_variables=node.base_variables,
                 pulled_variables=pulled_variables,
                 metadata=node.metadata,
-                global_variables=self.global_variables,
+                global_variables=global_variables,
                 sharing_node_count=sharing_node_count,
                 config=func_def.config,
             )
@@ -703,6 +808,13 @@ class Graph(
         self,
         node: Node[BaseVariablesT, PulledVariablesT, MetadataT],
         pulled_variables_collection: list[PulledVariablesT],
+        global_variables: GlobalVariablesT,
+        agg_methods: dict[
+            str,
+            AggregationMethod[
+                BaseVariablesT, PulledVariablesT, MetadataT, GlobalVariablesT
+            ],
+        ],
     ) -> Node[BaseVariablesT, PulledVariablesT, MetadataT]:
         """Apply aggregation functions to a node using collected pulled variables from downstream.
 
@@ -712,18 +824,20 @@ class Graph(
         Args:
             node: The node to apply aggregation functions to.
             pulled_variables_collection: List of pulled variables from all downstream edges.
+            global_variables: Global variables accessible to all aggregation functions.
+            agg_methods: Dictionary mapping method keys to aggregation method implementations.
 
         Returns:
             A new Node instance with updated pulled_variables after aggregation.
         """
         pulled_variables = deepcopy(node.pulled_variables)
         for func_def in node.pull_from_downstream_agg_functions:
-            function = self.agg_methods[func_def.key]
+            function = agg_methods[func_def.key]
             pulled_variables = function(
                 base_variables=node.base_variables,
                 pulled_variables=pulled_variables,
                 metadata=node.metadata,
-                global_variables=self.global_variables,
+                global_variables=global_variables,
                 pulled_variables_collection=pulled_variables_collection,
                 config=func_def.config,
             )
@@ -731,6 +845,17 @@ class Graph(
 
     def pull_from_downstream(
         self,
+        global_variables: GlobalVariablesT,
+        pull_methods: dict[
+            str,
+            PullMethod[BaseVariablesT, PulledVariablesT, MetadataT, GlobalVariablesT],
+        ],
+        agg_methods: dict[
+            str,
+            AggregationMethod[
+                BaseVariablesT, PulledVariablesT, MetadataT, GlobalVariablesT
+            ],
+        ],
     ) -> "Graph[BaseVariablesT, PulledVariablesT, MetadataT, GlobalVariablesT]":
         """Pull data from downstream nodes for all root nodes in the graph.
 
@@ -738,15 +863,30 @@ class Graph(
         all downstream dependencies, applying pull functions and aggregation functions to
         propagate data through the graph.
 
+        Args:
+            global_variables: Global variables accessible to all nodes and edges.
+            pull_methods: Dictionary mapping method keys to pull method implementations.
+            agg_methods: Dictionary mapping method keys to aggregation method implementations.
+
         Returns:
             A new Graph instance with updated nodes containing pulled variables from downstream.
+
+        Raises:
+            ValueError: If any function keys referenced in nodes/edges don't exist in the provided dictionaries.
         """
+        # Validate that all function keys exist before processing
+        self._validate_function_keys(pull_methods, agg_methods)
+
         pulled_from_downstream: dict[
             int, Node[BaseVariablesT, PulledVariablesT, MetadataT]
         ] = {}
         for node in self.root_nodes:
             self._pull_from_downstream_recursive(
-                node_id=node.id, pulled=pulled_from_downstream
+                node_id=node.id,
+                pulled=pulled_from_downstream,
+                global_variables=global_variables,
+                pull_methods=pull_methods,
+                agg_methods=agg_methods,
             )
 
         return self.model_copy(update={"nodes": list(pulled_from_downstream.values())})
